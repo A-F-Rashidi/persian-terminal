@@ -42,11 +42,12 @@ export class NativeSession {
       }));
     }
     const until = Date.now() + timeoutMs;
-    while (!this.terminal?.shellIntegration && !this.disposed && Date.now() < until) {
+    while (this.terminal && !this.terminal.shellIntegration && !this.disposed && Date.now() < until) {
       await new Promise(resolve => setTimeout(resolve, 50));
     }
     if (this.disposed) throw new Error('این تب بسته شده است.');
-    if (!this.terminal?.shellIntegration) {
+    if (!this.terminal) throw new Error('ترمینال پیش از اتصال Shell Integration بسته شد. مسیر شل و پوشه اجرا را بررسی کن.');
+    if (!this.terminal.shellIntegration) {
       this.terminal?.show();
       throw new Error('اتصال شل به پنل آماده نشد. Shell Integration را در تنظیمات VS Code فعال کن و از PowerShell 7، Bash یا Zsh استفاده کن. ترمینال اصلی برای ادامه باز شد.');
     }
@@ -92,7 +93,27 @@ export class NativeSession {
     this.terminal.sendText(text.replace(/\r?\n/g, '\r'), false); return true;
   }
   eof(): void { if (this.busy) this.terminal?.sendText(process.platform === 'win32' ? '\x1a\r' : '\x04', false); }
-  stop(): void { this.stopped = true; if (this.busy) this.terminal?.sendText('\x03', false); }
+  stop(): void {
+    const execution = this.execution, terminal = this.terminal;
+    if (!execution || !terminal || this.stopped || this.disposed) return;
+    this.stopped = true;
+    // Only reset this session if the original command ignores the interrupt.
+    setTimeout(() => {
+      if (this.disposed || this.execution !== execution || this.terminal !== terminal) return;
+      if (this.ended) {
+        this.drained = true;
+        this.finish();
+        return;
+      }
+      this.execution = undefined;
+      this.terminal = undefined;
+      for (const sub of this.subscriptions.splice(0)) sub.dispose();
+      terminal.dispose();
+      this.notify({ type: 'exit', code: null, signal: null, stopped: true });
+      this.notify({ type: 'closed' });
+    }, 2000).unref();
+    if (!this.ended) terminal.sendText('\x03', false);
+  }
   show(): void { this.terminal?.show(); }
   dispose(): void {
     this.disposed = true; this.execution = undefined;

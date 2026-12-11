@@ -172,3 +172,7 @@ main:has(> .welcome:not([hidden]))::-webkit-scrollbar { display: none; }
 
 .display-settings .preserve-output { cursor: pointer; }
 .display-settings input[type="checkbox"] { width: 16px; height: 16px; margin: 0; accent-color: var(--vscode-focusBorder, #007acc); cursor: pointer; }
+
+#shell-tools { border-inline-start: 3px solid var(--vscode-focusBorder); max-height: 32vh; overflow: auto; }
+#shell-result { flex: 1 1 240px; overflow-wrap: anywhere; }
+#shell-check { background: var(--vscode-button-background); color: var(--vscode-button-foreground); }

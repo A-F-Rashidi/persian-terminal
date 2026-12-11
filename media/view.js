@@ -8,6 +8,7 @@
   let history = [];
   const tabMemory = new Map();
   let activeTab, alignment = 'right', searchHits = [], searchIndex = 0;
+  let checkingShell = false;
   let busy = false, historyIndex = 0, draft = '', maxLines = 2000;
   let pending = false, renderTimer, following = true, noticeTimer;
   const send = (type, rest = {}) => vscode.postMessage({ type, tabId: activeTab, ...rest });
@@ -214,6 +215,7 @@
   }
   function updateBusy() {
     $('stop').disabled = !busy;
+    $('shell-check').disabled = busy || checkingShell;
     $('folder').disabled = busy;
     $('shell').disabled = busy;
     $('dot').classList.toggle('busy', busy);
@@ -265,7 +267,14 @@
       if (message.reset) reset();
       for (const entry of message.entries) receiveEvent(entry.event);
       scheduleRender();
-    } else if (message.type === 'notice') notice(message.text);
+    } else if (message.type === 'shellCheck') {
+      checkingShell = !!message.pending;
+      $('shell-check').disabled = busy || checkingShell;
+      showShellTools(message.text);
+    } else if (message.type === 'notice') {
+      if (/Shell Integration/i.test(message.text)) showShellTools(message.text);
+      else notice(message.text);
+    }
   });
   function runText(run) {
     if (!run) return '';
@@ -335,6 +344,17 @@
     if (event.key === 'Escape') { toggleSearch(false); input.focus(); }
     if (event.key === 'Enter') { event.preventDefault(); $(event.shiftKey ? 'search-prev' : 'search-next').click(); }
   });
+  function showShellTools(text) {
+    $('shell-tools').hidden = false;
+    $('shell-help').setAttribute('aria-expanded', 'true');
+    $('shell-result').textContent = text;
+  }
+  $('shell-help').addEventListener('click', () => {
+    $('shell-tools').hidden = !$('shell-tools').hidden;
+    $('shell-help').setAttribute('aria-expanded', String(!$('shell-tools').hidden));
+  });
+  $('shell-settings').addEventListener('click', () => send('shellSettings'));
+  $('shell-check').addEventListener('click', () => send('checkShell'));
   $('settings-toggle').addEventListener('click', () => { const open = $('display-settings').hidden; $('display-settings').hidden = !open; $('settings-toggle').setAttribute('aria-expanded', String(open)); });
   $('preserve-output').addEventListener('change', () => send('display', { key: 'preserveOutput', value: $('preserve-output').checked }));
   for (const [id, key] of [['font-size', 'fontSize'], ['density', 'density'], ['alignment', 'persianAlignment']]) $(id).addEventListener('change', () => {
@@ -377,9 +397,13 @@
     const key = event.key.toLowerCase();
     const selected = window.getSelection()?.toString() || (document.activeElement === input && input.selectionStart !== input.selectionEnd);
     if (key === 'f') { event.preventDefault(); toggleSearch(true); }
-    else if (key === 'c' && busy && !selected && !event.shiftKey) { event.preventDefault(); send('stop'); }
+    else if ((event.code === 'KeyC' || key === 'c' || key === 'ز') && busy && !selected && !event.shiftKey && !event.altKey) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!event.repeat) send('stop');
+    }
     else if (key === 'l') { event.preventDefault(); send('clear'); }
     else if (key === 'd' && busy) { event.preventDefault(); send('eof'); }
-  });
+  }, true);
   send('ready'); input.focus();
 })();

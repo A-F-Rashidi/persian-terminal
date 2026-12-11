@@ -192,6 +192,73 @@ class PersianTerminalProvider implements vscode.WebviewViewProvider, vscode.Disp
       preserveOutput: config.get('preserveOutput', false), density: config.get('density', 'compact'), persianAlignment: config.get('persianAlignment', 'right'),
       persianFontFamily: config.get('persianFontFamily'), fontFamily: config.get('fontFamily'), fontSize: config.get('fontSize', 14), maxLines: config.get('maxLines', 2000) });
   }
+  private checkingShell = false;
+  private async checkShell(tab: Tab): Promise<void> {
+    if (this.checkingShell || tab.preparing || tab.session.busy) return;
+    if (!(tab.session instanceof NativeSession)) throw new Error('برای تست اتصال، حالت native را انتخاب کن و یک تب تازه باز کن.');
+    this.checkingShell = true;
+    const before = tab.session;
+    const key = 'terminal.integrated.shellIntegration.enabled';
+    const config = () => vscode.workspace.getConfiguration();
+    let result = '';
+    let changed: boolean | undefined;
+    let original: boolean | undefined;
+    let target = vscode.ConfigurationTarget.Global;
+    let started = false;
+    const valid = () => !this.disposed && this.active === tab && tab.session === before && !tab.preparing && !tab.session.busy && vscode.workspace.isTrusted;
+    const read = () => {
+      const info = config().inspect<boolean>(key);
+      return target === vscode.ConfigurationTarget.Workspace ? info?.workspaceValue : info?.globalValue;
+    };
+    try {
+      const action = 'بازنشانی و تست';
+      const answer = await vscode.window.showWarningMessage('اتصال شل این تب بازنشانی شود؟',
+        { modal: true, detail: 'نشست قبلی این تب و متغیرهای آن بسته می‌شوند. تنظیم Shell Integration در سطح کاربر یا پروژه برای تست موقتاً تغییر می‌کند و ممکن است روی ترمینال‌های تازه اثر بگذارد. پس از تست مقدار قبلی برمی‌گردد.' }, action);
+      if (answer !== action || !valid()) return;
+      const info = config().inspect<boolean>(key);
+      if (!info) throw new Error('تنظیم Shell Integration در دسترس نیست.');
+      if (info.workspaceValue !== undefined) target = vscode.ConfigurationTarget.Workspace;
+      original = read();
+      started = true;
+      this.post({type:'shellCheck', text:'در حال بررسی اتصال شل…', pending:true});
+      const write = async (value: boolean) => {
+        await config().update(key, value, target);
+        changed = value;
+      };
+      if (config().get(key, true)) await write(false);
+      if (!valid()) return;
+      await write(true);
+      if (!valid()) return;
+      if (!config().get(key, true)) throw new Error('تنظیم مؤثر هنوز خاموش است. تنظیمات Workspace و Remote را بررسی کن.');
+      tab.preparing = true;
+      const generation = ++tab.generation;
+      this.sendState();
+      try {
+        if (!tab.checked) await this.ensureAvailable(tab);
+        else { tab.session.dispose(); this.attach(tab); }
+        if (generation !== tab.generation || !this.tabs.has(tab.key) || this.disposed) return;
+        const session = tab.session;
+        if (!(session instanceof NativeSession)) throw new Error('برای تست، حالت native را انتخاب کن و یک تب تازه باز کن.');
+        await session.ready();
+        if (tab.generation === generation && session === tab.session)
+          result = 'اتصال به ' + tab.shell.kind + ' برقرار شد.' + (original === false ? ' برای نشست‌های بعدی تیک تنظیم را روشن کن.' : '');
+      } finally {
+        if (tab.generation === generation) tab.preparing = false;
+      }
+    } catch (error) {
+      result = 'تست اتصال ناموفق بود. ' + String(error);
+    } finally {
+      try {
+        if (changed !== undefined && read() === changed && original !== changed)
+          await config().update(key, original, target);
+      } catch (error) {
+        result += ' بازگردانی تنظیم ناموفق بود. تنظیم را دستی بررسی کن. ' + String(error);
+      }
+      this.checkingShell = false;
+      if (started || result) this.post({type:'shellCheck', text:tab.name + ' — ' + (result || 'تست لغو شد.'), pending:false});
+      this.sendState();
+    }
+  }
   private async receive(message: unknown): Promise<void> {
     if (!message || typeof message !== 'object' || !('type' in message)) return;
     const m = message as Record<string, unknown>;
@@ -218,6 +285,10 @@ class PersianTerminalProvider implements vscode.WebviewViewProvider, vscode.Disp
       await vscode.workspace.getConfiguration('persianTerminal').update(key, value, vscode.ConfigurationTarget.Global); this.sendState(); return;
     }
     if (!vscode.workspace.isTrusted) throw new Error('برای اجرای دستور، ابتدا اعتماد به پوشه پروژه را در VS Code تایید کن.');
+    if (m.type === 'shellSettings') {
+      await vscode.commands.executeCommand('workbench.action.openSettings', '@id:terminal.integrated.shellIntegration.enabled'); return;
+    }
+    if (m.type === 'checkShell' && tab === this.active) { await this.checkShell(tab); return; }
     if (m.type === 'newTab') { this.createTab(); this.sendState(); this.flush(); return; }
     if (m.type === 'closeTab') {
       tab.session.dispose(); this.tabs.delete(tab.key);
@@ -229,7 +300,7 @@ class PersianTerminalProvider implements vscode.WebviewViewProvider, vscode.Disp
       const name = await vscode.window.showInputBox({ value: tab.name, prompt: 'نام تب', validateInput: v => v.trim().length > 40 ? 'نام تب را در ۴۰ حرف یا کمتر بنویس.' : undefined });
       if (name?.trim() && this.tabs.has(tab.key)) { tab.name = name.trim().slice(0, 40); this.sendState(); } return;
     }
-    if (m.type === 'stop') { tab.generation++; tab.session.stop(); return; }
+    if (m.type === 'stop') { tab.generation++; tab.preparing = false; tab.session.stop(); this.sendState(); return; }
     if (m.type === 'stdin' && typeof m.text === 'string') {
       if (!tab.session.busy || tab.preparing || m.text.length > 65536) return;
       if (!tab.session.input(m.text)) return;
@@ -314,8 +385,9 @@ class PersianTerminalProvider implements vscode.WebviewViewProvider, vscode.Disp
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${webview.cspSource} 'unsafe-inline'; script-src 'nonce-${nonce}'; img-src ${webview.cspSource}; font-src ${webview.cspSource}; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <link rel="stylesheet" href="${resource('view.css')}"><title>Persian Terminal</title></head>
 <body><header class="toolbar"><div class="identity"><span class="mark" aria-hidden="true">›_</span><strong>Persian Terminal</strong><span class="badge">0.3.7</span></div>
-<nav aria-label="ابزارها"><button id="shell" title="انتخاب شل" dir="ltr">shell</button><button id="folder" title="انتخاب پوشه اجرا">پوشه</button><button id="search-toggle" title="جست‌وجو — Ctrl+F">جست‌وجو</button><button id="settings-toggle" title="تنظیمات نمایش" aria-expanded="false">نمایش</button><button id="copy" title="کپی همه خروجی‌ها">کپی</button><button id="clear" title="پاک‌کردن خروجی — Ctrl+L">پاک‌کردن</button><button id="native-terminal" title="نمایش ترمینال اصلی برای برنامه‌های تمام‌صفحه">ترمینال اصلی</button><button id="stop" title="ارسال توقف به برنامه — Ctrl+C" disabled>توقف</button></nav></header>
+<nav aria-label="ابزارها"><button id="shell" title="انتخاب شل" dir="ltr">shell</button><button id="folder" title="انتخاب پوشه اجرا">پوشه</button><button id="search-toggle" title="جست‌وجو — Ctrl+F">جست‌وجو</button><button id="settings-toggle" title="تنظیمات نمایش" aria-expanded="false">نمایش</button><button id="copy" title="کپی همه خروجی‌ها">کپی</button><button id="clear" title="پاک‌کردن خروجی — Ctrl+L">پاک‌کردن</button><button id="shell-help" aria-expanded="false" aria-controls="shell-tools">اتصال شل</button><button id="native-terminal" title="نمایش ترمینال اصلی برای برنامه‌های تمام‌صفحه">ترمینال اصلی</button><button id="stop" title="ارسال توقف به برنامه — Ctrl+C" disabled>توقف</button></nav></header>
 <div class="tabs-bar"><div id="tabs" role="tablist" aria-label="نشست‌ها"></div><button id="new-tab" title="تب تازه" aria-label="تب تازه">＋</button></div>
+<section class="display-settings" id="shell-tools" hidden aria-label="عیب‌یابی اتصال شل"><strong dir="ltr">Shell Integration</strong><button id="shell-settings">تنظیمات شل</button><button id="shell-check">بازنشانی و تست</button><span role="status" dir="auto" id="shell-result"></span></section>
 <div id="display-settings" class="display-settings" hidden><label>اندازه متن <input id="font-size" type="number" min="10" max="32" value="14"></label><label>فاصله‌ها <select id="density"><option value="compact">فشرده</option><option value="comfortable">معمولی</option></select></label><label>چینش فارسی <select id="alignment"><option value="right">راست‌چین</option><option value="left">چپ‌چین</option><option value="auto">خودکار</option></select></label><label class="preserve-output"><input id="preserve-output" type="checkbox" role="switch">حفظ خروجی اجراهای قبلی</label></div>
 <div id="search-bar" class="search-bar" hidden><input id="search-query" type="search" placeholder="جست‌وجو در خروجی این تب…" aria-label="جست‌وجو در خروجی" dir="auto"><span id="search-status" role="status"></span><button id="search-prev" aria-label="نتیجه قبلی">↑</button><button id="search-next" aria-label="نتیجه بعدی">↓</button><button id="search-close" aria-label="بستن جست‌وجو">×</button></div>
 <div class="context"><div class="cwd-card"><svg class="cwd-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/><path d="M3 9h18"/></svg><div class="cwd-details"><span class="cwd-label">پوشه اجرا</span><bdi id="cwd" dir="ltr" aria-label="پوشه اجرای دستورها"></bdi></div><div class="file-details" hidden><span class="file-label">فایل</span><span id="active-file" dir="auto" hidden></span></div></div><span class="dot" id="dot" hidden></span><span id="status" role="status" hidden></span></div>
