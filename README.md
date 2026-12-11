@@ -113,9 +113,11 @@ If the test succeeds, rerun your command. If it fails, read the error in the pan
 
 ### Other issues
 
+[راهنمای گام‌به‌گام فارسی برای رفع مشکلات اجرا](#run-help-fa)
+
 - If a runtime is not found, install it and make it available to the shell. For Python, check **Python: Select Interpreter** or `persianTerminal.pythonPath`.
 - Use the native terminal for full-screen tools, hidden password entry and arrow-key interfaces. Advanced cursor-based output may not render fully in the Persian panel.
-- Some programs ignore Ctrl+C. Close their tab or rerun the file to replace the session.
+- Clear any text selection before pressing **Ctrl+C**. In native mode, an unresponsive session closes after two seconds. Unsaved state may be lost.
 - In native terminal mode, standard output and errors arrive as a combined stream.
 
 ## Development and feedback
@@ -257,20 +259,101 @@ python -c "print('سلام دنیا از طریق ترمینال فارسی')"
 <p>🔎 <strong>بازگرداندن اندازهٔ صفحه</strong> — در ویندوز و لینوکس <kbd>Ctrl</kbd> + <kbd>NumPad 0</kbd> را بزنید. اگر صفحه‌کلید عددی ندارید، از مسیر <bdi dir="ltr">View → Appearance → Reset Zoom</bdi> استفاده کنید.</p>
 <p><a href="https://code.visualstudio.com/docs/terminal/shell-integration">راهنمای رسمی اتصال شل</a> · <a href="https://code.visualstudio.com/docs/configure/accessibility/accessibility">راهنمای بزرگ‌نمایی</a></p>
 
-<h3>سایر مشکلات اجرا</h3>
+<h2 id="run-help-fa">سایر مشکلات اجرا</h2>
+<p>برای دیدن مراحل رفع مشکل، روی عنوان مربوط به آن کلیک کنید.</p>
+
+<details open>
+<summary><strong>۱. دستور اجرای زبان پیدا نمی‌شود یا پایتون از محیط اشتباه اجرا می‌شود</strong></summary>
+<p>اگر پیام <code dir="ltr">Command not found</code> یا <code dir="ltr">The term 'python' is not recognized</code> را می‌بینید، از منوی <bdi dir="ltr">Terminal → New Terminal</bdi> یک ترمینال با همان شل باز کنید. دستور مربوط به زبان خود را اجرا کنید.</p>
+<table>
+<tr><th>زبان</th><th>بررسی نسخه</th><th>دریافت ابزار</th></tr>
+<tr><td>پایتون</td><td><code>python --version</code> یا در مک و لینوکس <code>python3 --version</code></td><td><a href="https://www.python.org/downloads/">Python</a></td></tr>
+<tr><td>جاوااسکریپت</td><td><code>node --version</code></td><td><a href="https://nodejs.org/">Node.js</a></td></tr>
+<tr><td>گو</td><td><code>go version</code></td><td><a href="https://go.dev/dl/">Go</a></td></tr>
+<tr><td>جاوا</td><td><code>java -version</code></td><td><a href="https://adoptium.net/">JDK</a></td></tr>
+<tr><td>پی‌اچ‌پی</td><td><code>php --version</code></td><td><a href="https://www.php.net/downloads.php">PHP</a></td></tr>
+<tr><td>روبی</td><td><code>ruby --version</code></td><td><a href="https://www.ruby-lang.org/en/downloads/">Ruby</a></td></tr>
+</table>
+<p><strong>اگر شماره نسخه نمایش داده نشد،</strong> نصب ابزار و وجود پوشهٔ اجرایی آن در <code>PATH</code> را بررسی کنید. پس از تغییر مسیر، همهٔ پنجره‌های VS Code را ببندید و دوباره باز کنید.</p>
+<p><strong>اگر پایتون نصب است اما فایل اجرا نمی‌شود،</strong> ابتدا فایل پایتون را باز کنید و مراحل زیر را انجام دهید.</p>
+<ol>
+<li>افزونهٔ <a href="https://marketplace.visualstudio.com/items?itemName=ms-python.python">Python از Microsoft</a> را نصب یا فعال کنید.</li>
+<li>با <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>P</kbd> پالت دستورات را باز کنید و <bdi dir="ltr">Python: Select Interpreter</bdi> را اجرا کنید.</li>
+<li>مفسر پروژه را انتخاب کنید. اگر از محیط مجازی استفاده می‌کنید، مفسر داخل <code>.venv</code> را انتخاب کنید.</li>
+<li>برای دیدن مسیر واقعی مفسر، کد زیر را در یک فایل پایتون با Persian Terminal اجرا کنید.</li>
+</ol>
+<pre dir="ltr" align="left"><code>import sys
+print(sys.executable)</code></pre>
+<p><strong>تعیین مسیر دستی در ویندوز</strong></p>
+<p>اگر مفسر درست انتخاب نمی‌شود، در PowerShell مسیرهای موجود را پیدا کنید.</p>
+<pre dir="ltr" align="left"><code>where.exe python</code></pre>
+<p>در Settings عبارت <code>persianTerminal.pythonPath</code> را جست‌وجو کنید و مسیر کامل فایل اجرایی را وارد کنید. برای نمونه، اگر محیط مجازی پروژه در مسیر زیر است، در <code>settings.json</code> از این قالب استفاده کنید.</p>
+<pre dir="ltr" align="left"><code>{
+  "persianTerminal.pythonPath": "C:\Projects\MyApp\.venv\Scripts\python.exe"
+}</code></pre>
+<blockquote><strong>اولویت انتخاب مفسر</strong> — مسیر دستی برای اجرای فایل از طریق افزونه اولویت دارد. برای استفاده از مفسر انتخاب‌شده در افزونهٔ Python، مقدار مسیر دستی را پاک کنید. دستور <code>python</code> که خودتان در شل می‌نویسید همچنان به محیط همان شل وابسته است.</blockquote>
+</details>
+
+<details>
+<summary><strong>۲. منوها به‌هم می‌ریزند، کلیدهای جهت کار نمی‌کنند یا برنامه رمز می‌خواهد</strong></summary>
+<p>برای <code>print()</code> و <code>input()</code> معمولی از پنل فارسی استفاده کنید. برنامه‌هایی مانند Vim، Nano و رابط‌های مبتنی بر <code>curses</code> به کنترل مستقیم مکان‌نما و کلیدها نیاز دارند.</p>
+<ol>
+<li>در حالت <code>native</code> برنامه را اجرا کنید تا نشست شل ایجاد شود.</li>
+<li>در نوار ابزار پنل فارسی روی <strong>ترمینال اصلی</strong> کلیک کنید.</li>
+<li>داخل ترمینال بازشده کلیک کنید و تعامل با همان برنامه را ادامه دهید. نیازی به اجرای دوباره نیست.</li>
+</ol>
+<blockquote><strong>حریم خصوصی</strong> — پنل فارسی ممکن است پاسخ‌ها را در خروجی نمایش دهد. رمز یا توکن را فقط در ورودی مخفی خود برنامه در ترمینال اصلی وارد کنید. اگر برنامه ورودی را پنهان نمی‌کند، تغییر پنل به‌تنهایی آن را مخفی نمی‌کند.</blockquote>
+</details>
+
+<details>
+<summary><strong>۳. برنامه با Ctrl+C متوقف نمی‌شود</strong></summary>
+<ol>
+<li>داخل کادر ورودی پنل فارسی کلیک کنید و انتخاب متن را بردارید. اگر متنی انتخاب شده باشد، <kbd>Ctrl</kbd> + <kbd>C</kbd> آن را کپی می‌کند.</li>
+<li>با صفحه‌کلید فارسی یا انگلیسی <kbd>Ctrl</kbd> + <kbd>C</kbd> را بزنید. اگر میانبر عمل نکرد، از دکمهٔ <strong>توقف</strong> استفاده کنید.</li>
+<li>در حالت <code>native</code> دو ثانیه صبر کنید. اگر برنامه به درخواست توقف پاسخ ندهد، افزونه نشست همان تب را می‌بندد. متغیرهای شل و داده‌های ذخیره‌نشده ممکن است از دست بروند.</li>
+<li>اگر تب هنوز پاسخ نمی‌دهد، آن را ببندید و با دکمهٔ <kbd>+</kbd> یک تب تازه بسازید. اجرای دوبارهٔ همان فایل نیز نشست قبلی آن را جایگزین می‌کند.</li>
+</ol>
+<p><strong>آزمایش توقف</strong> — کد زیر را اجرا کنید و پس از دو یا سه پیام، میانبر توقف را بزنید.</p>
+<pre dir="ltr" align="left"><code>import time
+
+while True:
+    print("برنامه در حال اجرا است...")
+    time.sleep(1)</code></pre>
+<p>چاپ پیام‌ها باید قطع شود. نمایش <code>KeyboardInterrupt</code> در این آزمایش طبیعی است و نشان می‌دهد پایتون درخواست توقف را دریافت کرده است.</p>
+</details>
+
+<details>
+<summary><strong>۴. خطاها و خروجی معمولی با هم نمایش داده می‌شوند</strong></summary>
+<p>برنامه‌ها معمولاً نتیجه را در <code>stdout</code> و خطا یا هشدار را در <code>stderr</code> می‌نویسند. در حالت <code>native</code> افزونه هر دو را در یک جریان دریافت می‌کند. رنگ متن به‌تنهایی مشخص نمی‌کند که پیام از کدام جریان آمده است.</p>
+<p>نمونهٔ زیر را با نام <code>main.py</code> ذخیره کنید.</p>
+<pre dir="ltr" align="left"><code>import sys
+
+print("برنامه با موفقیت اجرا شد.")
+print("یک هشدار آزمایشی!", file=sys.stderr)</code></pre>
+<p>در PowerShell و در پوشهٔ فایل، برای ذخیرهٔ فقط خطاها و هشدارها دستور زیر را اجرا کنید. نتیجهٔ معمولی همچنان در ترمینال نمایش داده می‌شود.</p>
+<pre dir="ltr" align="left"><code>python main.py 2&gt; errors.txt</code></pre>
+<p>برای ذخیرهٔ هر دو جریان در فایل‌های جداگانه، به‌جای دستور بالا این دستور را اجرا کنید.</p>
+<pre dir="ltr" align="left"><code>python main.py 1&gt; output.txt 2&gt; errors.txt</code></pre>
+<p>اکنون در پوشهٔ جاری، <code>output.txt</code> شامل پیام موفقیت و <code>errors.txt</code> شامل هشدار آزمایشی است. وجود هشدار به‌تنهایی نشانهٔ شکست اجرا نیست.</p>
+<blockquote><strong>توجه</strong> — این دستورها محتوای قبلی فایل‌های مقصد را بازنویسی می‌کنند. برای افزودن به انتهای فایل، از <code dir="ltr">1&gt;&gt;</code> و <code dir="ltr">2&gt;&gt;</code> استفاده کنید.</blockquote>
+</details>
+
+<h3>۵. مشکل همچنان ادامه دارد؟</h3>
+<p>برای اینکه بتوانیم مشکل را بازسازی کنیم، در <a href="https://github.com/A-F-Rashidi/persian-terminal/issues/new">گزارش جدید در GitHub</a> موارد زیر را بنویسید.</p>
 <ul>
-<li>اگر ابزار زبان پیدا نشد، نصب و دسترسی آن از شل را بررسی کنید. برای پایتون، <bdi dir="ltr">Python: Select Interpreter</bdi> یا تنظیم <code dir="ltr">persianTerminal.pythonPath</code> را بررسی کنید.</li>
-<li>برای برنامه‌های تمام‌صفحه، ورود رمز مخفی و رابط‌های وابسته به کلیدهای جهت، از ترمینال اصلی استفاده کنید. خروجی‌هایی که مکان نشانگر را به شکل پیشرفته تغییر می‌دهند، ممکن است در پنل فارسی کامل نمایش داده نشوند.</li>
-<li>بعضی برنامه‌ها درخواست توقف را نادیده می‌گیرند. بستن تب یا اجرای دوباره فایل، نشست آن‌ها را می‌بندد.</li>
-<li>در حالت ترمینال اصلی، خروجی عادی و خطا در یک جریان دریافت می‌شوند.</li>
+<li>نسخهٔ Persian Terminal، نسخهٔ VS Code و نام و نسخهٔ سیستم‌عامل</li>
+<li>نام شل، حالت <code>native</code> یا <code>legacy</code> و نسخهٔ زبان برنامه‌نویسی</li>
+<li>مراحل بازسازی، کوتاه‌ترین کد نمونه، نتیجهٔ مورد انتظار و آنچه اتفاق افتاد</li>
+<li>متن کامل خطا و در صورت نیاز تصویر یا ویدئوی کوتاه</li>
 </ul>
+<p>پیش از ارسال، رمزها، توکن‌ها، مسیرهای شخصی و اطلاعات خصوصی را از متن و تصاویر حذف کنید.</p>
 
 <h2>توسعه و بازخورد</h2>
 
 <pre dir="ltr" align="left"><code>npm ci
 npm test
 npm run package</code></pre>
-<p>برای <a href="https://github.com/A-F-Rashidi/persian-terminal/issues">گزارش مشکل</a>، نام سیستم‌عامل، شل و نمونه کوتاهی از کدی که مشکل را نشان می‌دهد ارسال کنید.</p>
+
 <p>این پروژه با مجوز MIT ارائه می‌شود.</p>
 
 </div>
