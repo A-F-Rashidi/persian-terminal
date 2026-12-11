@@ -1,0 +1,37 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const vm = require('node:vm');
+const source = require('node:fs').readFileSync(require.resolve('../media/view.js'), 'utf8');
+test('composer stays compact and allows scrolling only above the multiline height limit', () => {
+  const input = { style: {}, scrollHeight: 29 };
+  const context = { input };
+  vm.runInNewContext(source.slice(source.indexOf('function resizeInput()'), source.indexOf('  function submit()')), context);
+  context.resizeInput();
+  assert.equal(input.style.height, '30px');
+  assert.equal(input.style.overflowY, 'hidden');
+  input.scrollHeight = 73;
+  context.resizeInput();
+  assert.equal(input.style.height, '74px');
+  assert.equal(input.style.overflowY, 'hidden');
+  input.scrollHeight = 230;
+  context.resizeInput();
+  assert.equal(input.style.height, '120px');
+  assert.equal(input.style.overflowY, 'auto');
+  input.scrollHeight = 29;
+  context.resizeInput();
+  assert.equal(input.style.overflowY, 'hidden');
+});
+test('shell checks update the shared lock without showing another tab result', () => {
+  const shown = [], button = {};
+  const context = { activeTab: 1, busy: false, checkingShell: false, $: () => button, showShellTools: (...args) => shown.push(args) };
+  const start = source.indexOf("} else if (message.type === 'shellCheck') {") + "} else if (message.type === 'shellCheck') {".length;
+  const end = source.indexOf("} else if (message.type === 'notice')", start);
+  vm.runInNewContext('function handle(message) {' + source.slice(start, end) + '}', context);
+  context.handle({ tabId: 2, pending: true, text: 'checking' });
+  assert.equal(button.disabled, true);
+  context.handle({ tabId: 2, pending: false, success: true, text: 'bash' });
+  assert.equal(button.disabled, false);
+  assert.deepEqual(shown, []);
+  context.handle({ tabId: 1, pending: false, success: true, text: 'pwsh' });
+  assert.deepEqual(shown, [['pwsh', true]]);
+});

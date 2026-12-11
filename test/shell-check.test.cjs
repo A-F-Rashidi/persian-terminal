@@ -17,7 +17,7 @@ for(const scenario of ['disabled','default','workspace','error','cancel','busy',
    get:(k,d)=>k.startsWith('terminal.')?value??true:h.settings[k]??d,
    update:async(k,v,t)=>{assert.equal(t,scenario==='workspace'?2:1);writes.push(v);value=v;}
  });
- h.mock.window.showWarningMessage=async()=>scenario==='cancel'?undefined:'بازنشانی و تست';
+ assert.ok(h.view.webview.html.includes('>'+require('../package.json').version+'</span>'));
  h.mock.window.createTerminal=()=>{
    if(scenario==='error')throw Error('Missing shell executable');
    if(scenario==='restore-error'){value=true;h.mock.workspace.getConfiguration=()=>({get:(k,d)=>d,inspect:()=>({globalValue:true}),update:async()=>{throw Error('locked')}});}
@@ -25,9 +25,12 @@ for(const scenario of ['disabled','default','workspace','error','cancel','busy',
  };
  h.mock.window.onDidEndTerminalShellExecution=h.mock.window.onDidCloseTerminal=()=>({dispose(){}});
  tab.preparing=scenario==='busy';
- await h.provider.receive({type:'checkShell'});
+ await h.provider.receive({type:'checkShell',tabId:tab.key,confirmed:scenario!=='cancel'});
  const end=h.sent.find(e=>e.type==='shellCheck'&&!e.pending);
  if(['busy','cancel'].includes(scenario)){assert.equal(writes.length,0);assert.equal(end,undefined);return;}
+ assert.equal(end.tabId,tab.key);
+ assert.equal(h.sent.find(e=>e.type==='shellCheck'&&e.pending).tabId,tab.key);
+ assert.equal(end.success,!['error','restore-error'].includes(scenario));
  if(scenario==='restore-error'){assert.match(end.text,/locked/);return;}
  assert.equal(value,initial);
  assert.match(end.text,scenario==='error'?/Missing shell executable/:/برقرار شد/);

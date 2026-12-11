@@ -19,6 +19,7 @@ export class NativeSession {
   constructor(readonly shell: ShellSpec, public cwd: string, private notify: (event: SessionEvent) => void) {}
   get busy(): boolean { return !!this.execution; }
   get alive(): boolean { return !!this.terminal; }
+  get waitingForIntegration(): boolean { return !!this.terminal && !this.terminal.shellIntegration; }
   async ready(timeoutMs = 10000): Promise<void> {
     if (this.disposed) throw new Error('این تب بسته شده است.');
     if (!this.terminal) {
@@ -34,6 +35,7 @@ export class NativeSession {
       }), vscode.window.onDidCloseTerminal(terminal => {
         if (terminal !== this.terminal) return;
         this.terminal = undefined;
+        for (const sub of this.subscriptions.splice(0)) sub.dispose();
         if (this.execution) {
           this.execution = undefined;
           this.notify({ type: 'exit', code: null, signal: null, stopped: this.stopped });
@@ -63,16 +65,15 @@ export class NativeSession {
       : "printf '%s%s' '__PT_BEGIN_' '" + token + "'; ";
     const execution = this.terminal.shellIntegration.executeCommand(prefix + command);
     this.execution = execution;
-    const stream = execution.read();
     void (async () => {
       try {
-        for await (const data of stream) {
+        for await (const data of execution.read()) {
           if (this.disposed || this.execution !== execution) break;
           const text = this.output!.write(data);
           if (text) this.notify({ type: 'data', stream: 'stdout', data: text });
         }
       } catch {
-        if (!this.disposed) this.notify({ type: 'error', message: 'خواندن خروجی قطع شد؛ ترمینال اصلی را بررسی کن.' });
+        if (!this.disposed && this.execution === execution) this.notify({ type: 'error', message: 'خواندن خروجی قطع شد؛ ترمینال اصلی را بررسی کن.' });
       } finally {
         if (this.execution === execution) {
           const tail = this.output?.end(); if (tail) this.notify({ type: 'data', stream: 'stdout', data: tail });

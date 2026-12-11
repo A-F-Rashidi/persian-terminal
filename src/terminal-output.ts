@@ -10,7 +10,7 @@ export class TerminalOutput {
     if (!this.started) {
       const at = this.pending.indexOf(this.marker);
       if (at < 0) {
-        if (this.pending.length > 131072) this.pending = this.pending.slice(-this.marker.length);
+        if (this.pending.length > 131072) this.pending = this.pending.slice(-65536);
         return '';
       }
       this.pending = this.pending.slice(at + this.marker.length); this.started = true;
@@ -40,8 +40,9 @@ export class TerminalOutput {
     const output = this.pending; this.pending = ''; return output;
   }
   end(): string {
-    if (!this.started) return '';
     const pending = this.pending; this.pending = '';
+    // Syntax/startup failures can prevent the marker from ever being printed.
+    if (!this.started) return pending;
     if (pending.replace(/\r\n/g, '\n') === this.echo) { this.echo = ''; return ''; }
     return pending;
   }

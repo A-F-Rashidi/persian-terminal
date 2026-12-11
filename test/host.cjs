@@ -28,7 +28,7 @@ function createHost() {
   Module._load = function (request, ...args) { return request === 'vscode' ? mock : original.call(this, request, ...args); };
   try {
     delete require.cache[require.resolve('../out/extension.js')];
-    const context = { extensionUri: uri(root), subscriptions: [] };
+    const context = { extension: {packageJSON: require('../package.json')}, extensionUri: uri(root), subscriptions: [] };
     require('../out/extension.js').activate(context);
   } finally { Module._load = original; }
   const view = {

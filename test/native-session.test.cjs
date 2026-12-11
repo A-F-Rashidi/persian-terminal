@@ -17,9 +17,11 @@ function fixture(integration=true) {
  Module._load=function(name,...args){return name==='vscode'?mock:original.call(this,name,...args);};
  let Session;try{delete require.cache[require.resolve('../out/native-session')];Session=require('../out/native-session').NativeSession;}finally{Module._load=original;}
  const session=new Session({kind:'bash',executable:'/bin/bash'},'/project',e=>events.push(e));
- return {session,terminal,events,writes,commands,get reads(){return reads;},
- data(value){ if(first){value='__PT_BEGIN_'+commands[0].match(/[a-f0-9]{32}__/)[0]+value;first=false;} queue.push(value);wake?.();},drain(){done=true;wake?.();},
- end(code=0){handlers.end.forEach(fn=>fn({terminal,execution,exitCode:code}));}};
+ return {session,terminal,events,writes,commands,execution,handlers,get reads(){return reads;},
+ data(value){ if(first){value='__PT_BEGIN_'+commands.at(-1).match(/[a-f0-9]{32}__/)[0]+value;first=false;} queue.push(value);wake?.();},drain(){done=true;wake?.();},
+ raw(value){queue.push(value);wake?.();},
+ close(){[...handlers.close].forEach(fn=>fn(terminal));},
+ end(code=0){[...handlers.end].forEach(fn=>fn({terminal,execution,exitCode:code}));}};
 }
 test('PTY routes all command languages and Persian input through native terminal; drains output before exit',async()=>{
  for(const command of ['python app.py','node app.js','go run .','./app']){
@@ -70,5 +72,41 @@ test('ignored interrupt resets only the stuck session',async()=>{
  assert.equal(f.session.busy,false);assert.equal(f.terminal.disposed,true);
  assert.equal(f.events.filter(e=>e.type==='exit'&&e.stopped).length,1);
  f.drain();
+ }finally{f.session.dispose();}
+});
+
+
+test('native shell syntax errors are delivered even without a startup marker', async () => {
+ const f=fixture();try{
+  await f.session.ready();f.session.execute('echo (');
+  f.raw('bash: syntax error near unexpected token');
+  f.end(2);f.drain();await until(()=>!f.session.busy);
+  assert.ok(f.events.some(e=>e.type==='data'&&e.data.includes('syntax error')));
+  assert.equal(f.events.filter(e=>e.type==='exit').length,1);
+  assert.equal(f.events.at(-1).code,2);
+ }finally{f.session.dispose();}
+});
+
+test('closing and reopening an idle native terminal does not accumulate event handlers', async () => {
+ const f=fixture();try{
+  for(let i=0;i<20;i++){
+   await f.session.ready();assert.equal(f.handlers.close.length,1);assert.equal(f.handlers.end.length,1);
+   f.close();assert.equal(f.handlers.close.length,0);assert.equal(f.handlers.end.length,0);
+  }
+  assert.equal(f.events.filter(e=>e.type==='closed').length,20);
+ }finally{f.session.dispose();}
+});
+
+test('a synchronous output read failure is reported and the next command can run', async () => {
+ const f=fixture();try{
+  await f.session.ready();const read=f.execution.read;
+  f.execution.read=()=>{throw new Error('read failed');};
+  f.session.execute('echo broken');
+  assert.equal(f.session.busy,true);
+  assert.equal(f.events.filter(e=>e.type==='error').length,1);
+  f.end(1);await until(()=>!f.session.busy);
+  f.execution.read=read;f.session.execute('echo again');
+  f.data('again');f.end(0);f.drain();await until(()=>!f.session.busy);
+  assert.ok(f.events.some(e=>e.type==='data'&&e.data==='again'));
  }finally{f.session.dispose();}
 });

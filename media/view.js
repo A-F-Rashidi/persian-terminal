@@ -8,8 +8,8 @@
   let history = [];
   const tabMemory = new Map();
   let activeTab, alignment = 'right', searchHits = [], searchIndex = 0;
-  let checkingShell = false;
-  let busy = false, historyIndex = 0, draft = '', maxLines = 2000;
+  let checkingShell = false, resetTarget, resultTimer, tabName = '';
+  let busy = false, preparing = false, historyIndex = 0, draft = '', maxLines = 2000;
   let pending = false, renderTimer, following = true, noticeTimer;
   const send = (type, rest = {}) => vscode.postMessage({ type, tabId: activeTab, ...rest });
   const el = (tag, className, text) => {
@@ -195,10 +195,15 @@
     following = true;
   }
   function resizeInput() {
-    input.style.height = 'auto';
-    input.style.height = Math.min(120, input.scrollHeight) + 'px';
+    // Measure without a scrollbar. Allow overflow only after the height limit.
+    input.style.overflowY = 'hidden';
+    input.style.height = '0px';
+    const needed = input.scrollHeight + 1;
+    input.style.height = Math.min(120, Math.max(30, needed)) + 'px';
+    input.style.overflowY = needed > 120 ? 'auto' : 'hidden';
   }
   function submit() {
+    if (preparing) return;
     const text = input.value;
     if (text.length > (busy ? 65535 : 65536)) { notice('این متن خیلی طولانی است؛ کوتاه‌ترش کن.'); return; }
     if (busy) {
@@ -208,7 +213,7 @@
       if (history[history.length - 1] !== text) history.push(text);
       if (history.length > 100) history.shift();
       historyIndex = history.length; draft = '';
-      busy = true; updateBusy();
+      busy = true; preparing = true; updateBusy();
       send('run', { command: text });
     }
     input.value = ''; resizeInput(); following = true;
@@ -219,13 +224,14 @@
     $('folder').disabled = busy;
     $('shell').disabled = busy;
     $('dot').classList.toggle('busy', busy);
-    $('status').textContent = busy ? 'در حال اجرا' : '';
+    $('status').textContent = preparing ? 'در حال آماده‌سازی' : busy ? 'در حال اجرا' : '';
     $('status').hidden = !busy;
     $('dot').hidden = !busy;
     $('input-label').textContent = busy ? 'پاسخ به برنامه' : 'دستور';
-    $('run').textContent = busy ? 'ارسال ↵' : 'اجرا ↵';
-    $('eof').hidden = !busy;
-    input.placeholder = busy ? 'پاسخت را بنویس…' : 'دستورت را بنویس…';
+    $('run').disabled = preparing;
+    $('run').textContent = preparing ? 'آماده‌سازی…' : busy ? 'ارسال ↵' : 'اجرا ↵';
+    $('eof').hidden = !busy || preparing;
+    input.placeholder = preparing ? 'منتظر آماده شدن شل…' : busy ? 'پاسخت را بنویس…' : 'دستورت را بنویس…';
   }
   window.addEventListener('message', ({ data: message }) => {
     if (!message || typeof message.type !== 'string') return;
@@ -236,6 +242,11 @@
         const memory = tabMemory.get(activeTab);
         history = memory?.history || []; input.value = memory?.value || '';
         historyIndex = memory?.historyIndex ?? history.length; draft = memory?.draft || '';
+        clearTimeout(resultTimer);
+        $('shell-result').textContent = '';
+        $('shell-result').classList.remove('fade-success');
+        $('shell-tools').hidden = true;
+        $('shell-help').setAttribute('aria-expanded', 'false');
         reset(); resizeInput();
       }
       if (Array.isArray(message.tabs)) renderTabs(message.tabs);
@@ -247,7 +258,13 @@
       if (document.activeElement !== $('density')) $('density').value = message.density || 'compact';
       if (document.activeElement !== $('alignment')) $('alignment').value = alignment;
       if (Number.isFinite(message.fontSize) && document.activeElement !== $('font-size')) $('font-size').value = message.fontSize;
+      if (typeof message.shellChecking === 'boolean') checkingShell = message.shellChecking;
+      const busyChanged = busy !== !!message.busy || preparing !== !!message.preparing;
+      preparing = !!message.preparing;
       busy = !!message.busy; updateBusy();
+      if (busyChanged) resizeInput();
+      tabName = message.tabs?.find(t => t.id === activeTab)?.name || message.fileName || message.shell;
+      if ($('reset-dialog').open && (busy || resetTarget !== activeTab)) $('reset-dialog').close();
       $('shell').textContent = message.shell;
       $('cwd').textContent = message.cwd;
       $('cwd').title = message.cwd;
@@ -270,7 +287,8 @@
     } else if (message.type === 'shellCheck') {
       checkingShell = !!message.pending;
       $('shell-check').disabled = busy || checkingShell;
-      showShellTools(message.text);
+      if (message.tabId === undefined || message.tabId === activeTab)
+        showShellTools(message.text, message.success === true);
     } else if (message.type === 'notice') {
       if (/Shell Integration/i.test(message.text)) showShellTools(message.text);
       else notice(message.text);
@@ -344,7 +362,14 @@
     if (event.key === 'Escape') { toggleSearch(false); input.focus(); }
     if (event.key === 'Enter') { event.preventDefault(); $(event.shiftKey ? 'search-prev' : 'search-next').click(); }
   });
-  function showShellTools(text) {
+  function showShellTools(text, success = false) {
+    clearTimeout(resultTimer);
+    const result = $('shell-result');
+    result.classList.remove('fade-success');
+    if (success) resultTimer = setTimeout(() => {
+      result.classList.add('fade-success');
+      resultTimer = setTimeout(() => { result.textContent = ''; }, 180);
+    }, 3000);
     $('shell-tools').hidden = false;
     $('shell-help').setAttribute('aria-expanded', 'true');
     $('shell-result').textContent = text;
@@ -354,7 +379,19 @@
     $('shell-help').setAttribute('aria-expanded', String(!$('shell-tools').hidden));
   });
   $('shell-settings').addEventListener('click', () => send('shellSettings'));
-  $('shell-check').addEventListener('click', () => send('checkShell'));
+  const resetDialog = $('reset-dialog');
+  $('shell-check').addEventListener('click', () => {
+    if (busy || checkingShell || resetDialog.open) return;
+    resetTarget = activeTab;
+    $('reset-tab').textContent = tabName;
+    resetDialog.showModal();
+  });
+  $('reset-no').addEventListener('click', () => resetDialog.close());
+  $('reset-yes').addEventListener('click', () => {
+    if (!resetDialog.open) return;
+    resetDialog.close();
+    if (resetTarget === activeTab && !busy && !checkingShell) send('checkShell', { confirmed: true });
+  });
   $('settings-toggle').addEventListener('click', () => { const open = $('display-settings').hidden; $('display-settings').hidden = !open; $('settings-toggle').setAttribute('aria-expanded', String(open)); });
   $('preserve-output').addEventListener('change', () => send('display', { key: 'preserveOutput', value: $('preserve-output').checked }));
   for (const [id, key] of [['font-size', 'fontSize'], ['density', 'density'], ['alignment', 'persianAlignment']]) $(id).addEventListener('change', () => {
@@ -391,7 +428,16 @@
       input.setSelectionRange(input.value.length, input.value.length); resizeInput();
     }
   });
+  let measuredWidth = -1;
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => {
+    const width = input.getBoundingClientRect().width;
+    if (width !== measuredWidth) { measuredWidth = width; resizeInput(); }
+  }).observe(input);
+  window.addEventListener('resize', resizeInput);
+  document.fonts?.ready.then(resizeInput);
+  resizeInput();
   document.addEventListener('keydown', event => {
+    if (resetDialog.open) return;
     const modifier = event.ctrlKey || event.metaKey;
     if (!modifier) return;
     const key = event.key.toLowerCase();
@@ -403,7 +449,7 @@
       if (!event.repeat) send('stop');
     }
     else if (key === 'l') { event.preventDefault(); send('clear'); }
-    else if (key === 'd' && busy) { event.preventDefault(); send('eof'); }
+    else if (key === 'd' && busy && !preparing) { event.preventDefault(); send('eof'); }
   }, true);
   send('ready'); input.focus();
 })();

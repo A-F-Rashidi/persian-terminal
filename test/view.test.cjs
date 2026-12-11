@@ -231,3 +231,35 @@ test('display output preservation switch sends booleans and follows saved state'
   toggle.click();assert.ok(f.sent.some(m=>m.type==='display'&&m.key==='preserveOutput'&&m.value===true));
  }finally{f.close();}
 });
+
+
+test('preparation has its own status and prevents input loss before the program starts', () => {
+ const f=fixture();try{
+  const input=f.doc.getElementById('command'), button=f.doc.getElementById('run');
+  f.post({type:'state',tabId:1,busy:true,preparing:true,shell:'bash',cwd:'/test'});
+  assert.equal(button.disabled,true);
+  assert.equal(f.doc.getElementById('eof').hidden,true);
+  assert.match(f.doc.getElementById('status').textContent,/آماده/);
+  input.value='تبریز';
+  input.dispatchEvent(new f.w.KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));
+  assert.equal(input.value,'تبریز');
+  assert.equal(f.sent.some(m=>m.type==='stdin'),false);
+  f.post({type:'state',tabId:1,busy:true,preparing:false,shell:'bash',cwd:'/test'});
+  assert.equal(button.disabled,false);
+  input.dispatchEvent(new f.w.KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));
+  assert.ok(f.sent.some(m=>m.type==='stdin'&&m.text==='تبریز\n'));
+ }finally{f.close();}
+});
+
+test('shell check results cannot appear in another tab and old results clear on switch', () => {
+ const f=fixture();try{
+  const state=tabId=>({type:'state',tabId,busy:false,preparing:false,shell:tabId===1?'pwsh':'bash',cwd:'/test'});
+  f.post(state(1));
+  f.post({type:'shellCheck',tabId:2,pending:false,success:true,text:'Bash'});
+  assert.equal(f.doc.getElementById('shell-tools').hidden,true);
+  f.post({type:'shellCheck',tabId:1,pending:false,success:true,text:'PowerShell'});
+  assert.equal(f.doc.getElementById('shell-result').textContent,'PowerShell');
+  f.post(state(2));assert.equal(f.doc.getElementById('shell-tools').hidden,true);
+  assert.equal(f.doc.getElementById('shell-result').textContent,'');
+ }finally{f.close();}
+});

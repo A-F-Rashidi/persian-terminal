@@ -9,4 +9,4 @@ package-lock.json
 *.vsix
 **/*.map
 .gitignore
-TEST-REPORT.md
+

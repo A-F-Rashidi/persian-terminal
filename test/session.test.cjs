@@ -1,13 +1,16 @@
 const {test}=require('node:test');const assert=require('node:assert/strict');
 const {ShellSession,invocation}=require('../out/session');
 const {until}=require('./host.cjs');
+const {tmpdir}=require('node:os');
+const {realpathSync}=require('node:fs');
 const unix={skip:process.platform==='win32'};
 function session(){const events=[];const s=new ShellSession({kind:'bash',executable:'/bin/bash'},process.cwd(),e=>events.push(e));return {s,events,async run(c){const before=events.length;s.execute(c);await until(()=>events.slice(before).some(e=>e.type==='exit'));return events.slice(before);}};}
 test('persistent shell retains variables, functions, exported env and working directory',unix,async()=>{const t=session();try{
-await t.run("export PT_TEST='سلام'; pt_hi(){ printf '%s' \"$PT_TEST\"; }; cd /tmp");
+const folder=realpathSync(tmpdir());
+await t.run("export PT_TEST='سلام'; pt_hi(){ printf '%s' \"$PT_TEST\"; }; cd -- "+require('../out/session').shellQuote(folder,t.s.shell));
 const data=await t.run('pt_hi; printf "|%s|%s" "$PWD" "$$"');
-assert.equal(data.filter(e=>e.type==='data').map(e=>e.data).join('').split('|').slice(0,2).join('|'),'سلام|/tmp');
-assert.equal(t.s.cwd,'/tmp');assert.equal(t.s.alive,true);
+assert.equal(data.filter(e=>e.type==='data').map(e=>e.data).join('').split('|').slice(0,2).join('|'),'سلام|'+folder);
+assert.equal(t.s.cwd,folder);assert.equal(t.s.alive,true);
 const next=await t.run('false');assert.equal(next.find(e=>e.type==='exit').code,1);
 assert.equal((await t.run('true')).find(e=>e.type==='exit').code,0);
 }finally{t.s.dispose();}});

@@ -176,3 +176,47 @@ main:has(> .welcome:not([hidden]))::-webkit-scrollbar { display: none; }
 #shell-tools { border-inline-start: 3px solid var(--vscode-focusBorder); max-height: 32vh; overflow: auto; }
 #shell-result { flex: 1 1 240px; overflow-wrap: anywhere; }
 #shell-check { background: var(--vscode-button-background); color: var(--vscode-button-foreground); }
+
+#reset-dialog {
+  width: min(440px, calc(100vw - 24px)); max-height: calc(100vh - 20px);
+  padding: 16px; overflow: auto; margin: auto; text-align: right;
+  color: var(--vscode-foreground); background: var(--vscode-editorWidget-background, #252526);
+  border: 1px solid var(--vscode-widget-border, #80808066); border-radius: 12px;
+  box-shadow: 0 12px 40px #0005; font: 13px/1.85 var(--persian-font);
+}
+#reset-dialog::backdrop { background: #0008; }
+.reset-head, .reset-actions { display: flex; align-items: center; gap: 10px; }
+.reset-head small { color: var(--vscode-descriptionForeground); }
+#reset-title { font: 500 16px/1.5 var(--persian-font); margin: 0; }
+.reset-icon { font: 26px/40px sans-serif; text-align: center; width: 40px; border-radius: 10px; color: var(--vscode-textLink-foreground); background: var(--vscode-textBlockQuote-background); }
+#reset-detail { margin: 12px 0; overflow-wrap: anywhere; }
+.reset-info { border-inline-start: 3px solid var(--vscode-editorWarning-foreground); background: var(--vscode-textBlockQuote-background); padding: 6px 10px; font-size: 12px; }
+.reset-actions { margin-top: 14px; flex-wrap: wrap; }
+.reset-actions button { font: inherit; padding: 4px 14px; border-radius: 5px; background: var(--vscode-button-secondaryBackground); color: var(--vscode-button-secondaryForeground); }
+#reset-yes { background: var(--vscode-button-background); color: var(--vscode-button-foreground); }
+#reset-yes:hover { background: var(--vscode-button-hoverBackground); }
+#reset-no:hover { background: var(--vscode-button-secondaryHoverBackground); }
+#shell-result.fade-success { opacity: 0; transition: opacity 180ms; }
+#shell-result:empty { display: none; }
+@media (max-height: 310px) {
+  #reset-dialog { padding: 10px 14px; line-height: 1.6; }
+  .reset-head small { display: none; }
+  #reset-detail, .reset-actions { margin: 6px 0; }
+}
+
+/* Keep the one-line composer free of scrollbar artifacts; longer input can scroll. */
+#command {
+  display: block;
+  min-height: 30px;
+  height: 30px;
+  overflow-x: hidden;
+  overflow-y: hidden;
+  flex: 1 1 0;
+  padding: 4px 2px;
+  scrollbar-width: thin;
+}
+.input-row { gap: 8px; padding: 4px 8px; align-items: center; }
+#run, #eof { flex: none; min-height: 30px; }
+#composer { padding-block: 4px; }
+html[data-density="comfortable"] #composer { padding-block: 7px; }
+#shell-tools { padding-block: 4px; }
